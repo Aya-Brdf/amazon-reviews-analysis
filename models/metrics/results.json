@@ -1,0 +1,14 @@
+{
+  "LogisticRegression": {
+    "accuracy": 0.7387173396674585,
+    "timestamp": "2026-05-01T17:17:05.356548"
+  },
+  "NaiveBayes": {
+    "accuracy": 0.6943784639746635,
+    "timestamp": "2026-05-01T17:19:03.646964"
+  },
+  "RandomForest": {
+    "accuracy": 0.7470308788598575,
+    "timestamp": "2026-05-01T17:21:51.920899"
+  }
+}

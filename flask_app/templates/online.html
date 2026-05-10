@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live — SentimentLens</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,300;1,400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg-body: #f7f9fc;
+            --bg-surface: #ffffff;
+            --bg-side: #f0f4f8;
+            --border-light: #d4dfe8;
+            --border-soft: #e4ecf2;
+            --card-shadow: 0 2px 12px rgba(0,0,0,0.02);
+            --card-shadow-hover: 0 12px 28px rgba(0,0,0,0.06);
+            
+            --text-primary: #1a2332;
+            --text-soft: #2d3f55;
+            --text-muted: #5a7080;
+            --text-ghost: #9ab0bf;
+            --accent-primary: #2a7f8a;
+            --accent-primary-light: #e0f2f5;
+            --accent-positive: #2e8b6e;
+            --accent-neutral: #7a6abf;
+            --accent-negative: #c85a3a;
+            --accent-stream: #3d6fa8;
+            --accent-warm: #c97e5a;
+            
+            --radius-sm: 10px;
+            --radius-md: 18px;
+            --radius-lg: 28px;
+            --radius-xl: 40px;
+        }
+
+        body.warm-accent {
+            --text-primary: #1e293b;
+            --text-soft: #334155;
+            --text-muted: #475569;
+            --text-ghost: #94a3b8;
+            --accent-primary: #c97e5a;
+            --accent-primary-light: #f9ede7;
+            --accent-positive: #b45309;
+            --accent-neutral: #8b5cf6;
+            --accent-negative: #b91c1c;
+            --accent-stream: #0d9488;
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            background: var(--bg-body);
+            color: var(--text-primary);
+            font-family: 'Crimson Pro', Georgia, serif;
+            min-height: 100vh;
+            transition: color 0.25s ease;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)' opacity='0.02'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        /* TOP BAND */
+        .top-band {
+            background: var(--text-primary);
+            padding: 10px 60px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-radius: 0 0 var(--radius-md) var(--radius-md);
+            margin: 0 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.02);
+        }
+        body.warm-accent .top-band { background: #c97e5a; }
+        .top-band-label, .top-band-right {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.2em;
+            color: rgba(248,244,237,0.6);
+            text-transform: uppercase;
+        }
+        .accent-toggle { display: flex; gap: 8px; margin-left: 20px; }
+        .accent-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        .accent-dot.cool { background: #2a7f8a; }
+        .accent-dot.warm { background: #c97e5a; }
+        .accent-dot.active { transform: scale(1.3); border-color: white; }
+
+        /* HEADER */
+        header {
+            padding: 40px 60px 32px;
+            margin: 12px 12px 0 12px;
+            background: var(--bg-surface);
+            border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            gap: 24px;
+        }
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
+            color: var(--text-ghost);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            margin-bottom: 12px;
+        }
+        .back-link:hover { color: var(--accent-primary); }
+        .page-title-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+        .page-title {
+            font-family: 'Playfair Display', serif;
+            font-size: clamp(36px, 5vw, 56px);
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            color: var(--text-primary);
+        }
+        .page-title em { font-style: italic; font-weight: 400; color: var(--accent-positive); }
+        .live-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--accent-primary-light);
+            color: var(--accent-positive);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 0.2em;
+            padding: 5px 12px;
+            border-radius: var(--radius-sm);
+        }
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--accent-positive);
+            border-radius: 50%;
+            animation: blink 1.2s ease-in-out infinite;
+        }
+        @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        .header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+        .header-stack {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            color: var(--text-ghost);
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+        }
+        nav {
+            display: flex;
+            background: var(--bg-surface);
+            border-radius: var(--radius-md);
+            overflow: hidden;
+        }
+        nav a {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 500;
+            letter-spacing: 0.15em;
+            color: var(--text-soft);
+            text-decoration: none;
+            padding: 9px 20px;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            background: var(--bg-surface);
+        }
+        nav a:hover, nav a.active { background: var(--accent-primary); color: white; }
+
+        /* PIPELINE */
+        .pipeline {
+            display: flex;
+            align-items: center;
+            margin: 20px 12px;
+            padding: 20px 32px;
+            background: var(--bg-surface);
+            border-radius: var(--radius-lg);
+            overflow-x: auto;
+            gap: 8px;
+            box-shadow: var(--card-shadow);
+            border: 1px solid var(--border-soft);
+        }
+        .pipe-node {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .pipe-icon {
+            width: 44px;
+            height: 44px;
+            background: var(--bg-side);
+            border-radius: var(--radius-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.2s;
+        }
+        .pipe-icon.active { background: var(--accent-primary-light); border: 1px solid var(--accent-primary); }
+        .pipe-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 7px;
+            color: var(--text-ghost);
+            text-align: center;
+        }
+        .pipe-arrow {
+            flex: 1;
+            height: 2px;
+            background: var(--border-light);
+            position: relative;
+            overflow: hidden;
+        }
+        .pipe-arrow::after {
+            content: '';
+            position: absolute;
+            width: 30%;
+            height: 2px;
+            background: var(--accent-primary);
+            animation: flow 1.5s linear infinite;
+        }
+        @keyframes flow { from { left: -30%; } to { left: 120%; } }
+
+        /* STATS ROW */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin: 0 12px 20px 12px;
+        }
+        .stat-card {
+            background: var(--bg-surface);
+            border-radius: var(--radius-lg);
+            padding: 24px 28px;
+            border: 1px solid var(--border-soft);
+            transition: all 0.2s;
+        }
+        .stat-card:hover { transform: translateY(-2px); box-shadow: var(--card-shadow-hover); }
+        .sc-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 0.2em;
+            color: var(--text-ghost);
+            text-transform: uppercase;
+        }
+        .sc-number {
+            font-family: 'Playfair Display', serif;
+            font-size: 44px;
+            font-weight: 900;
+            letter-spacing: -2px;
+            color: var(--text-primary);
+            line-height: 1;
+            margin: 8px 0 4px;
+        }
+        .sc-sub {
+            font-family: 'Crimson Pro', serif;
+            font-size: 13px;
+            color: var(--text-ghost);
+            font-style: italic;
+        }
+
+        /* MAIN AREA */
+        .main-area {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            gap: 20px;
+            margin: 0 12px;
+        }
+
+        /* FEED */
+        .feed {
+            background: var(--bg-surface);
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            border: 1px solid var(--border-soft);
+        }
+        .feed-header {
+            padding: 18px 24px;
+            border-bottom: 1px solid var(--border-soft);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .feed-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 0.2em;
+            color: var(--text-ghost);
+            text-transform: uppercase;
+        }
+        .refresh-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: transparent;
+            border: 1px solid var(--border-light);
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            padding: 6px 14px;
+            cursor: pointer;
+            border-radius: var(--radius-sm);
+            transition: all 0.2s;
+        }
+        .refresh-btn:hover { border-color: var(--accent-primary); color: var(--accent-primary); }
+        .refresh-btn.spinning .icon { animation: spin 0.5s linear infinite; display: inline-block; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .feed-list {
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .feed-list::-webkit-scrollbar { width: 4px; }
+        .feed-list::-webkit-scrollbar-track { background: var(--border-soft); border-radius: 4px; }
+        .feed-list::-webkit-scrollbar-thumb { background: var(--text-ghost); border-radius: 4px; }
+
+        .stream-card {
+            background: var(--bg-body);
+            border-radius: var(--radius-md);
+            padding: 16px 20px;
+            display: flex;
+            justify-content: space-between;
+            gap: 16px;
+            transition: all 0.2s;
+            border: 1px solid var(--border-soft);
+            position: relative;
+            overflow: visible;
+        }
+        .stream-card:hover { transform: translateX(2px); border-color: var(--accent-primary-light); }
+        .stream-card::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+        }
+        .stream-card.positif::before { background: var(--accent-positive); }
+        .stream-card.negatif::before { background: var(--accent-negative); }
+        .stream-card.neutre::before { background: var(--accent-neutral); }
+
+        .sc-content { flex: 1; min-width: 0; }
+        .sc-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+        .sc-chip {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8px;
+            letter-spacing: 0.15em;
+            padding: 3px 10px;
+            border-radius: var(--radius-sm);
+            text-transform: uppercase;
+        }
+        .sc-chip.positif { background: var(--accent-primary-light); color: var(--accent-positive); }
+        .sc-chip.negatif { background: rgba(200,90,58,0.12); color: var(--accent-negative); }
+        .sc-chip.neutre { background: rgba(122,106,191,0.12); color: var(--accent-neutral); }
+        .sc-pid {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8px;
+            color: var(--text-ghost);
+        }
+        .sc-summary {
+            font-family: 'Playfair Display', serif;
+            font-size: 15px;
+            font-style: italic;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+            line-height: 1.3;
+        }
+        .sc-text {
+            font-family: 'Crimson Pro', serif;
+            font-size: 13px;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .sc-meta { text-align: right; flex-shrink: 0; }
+        .sc-score {
+            font-family: 'Playfair Display', serif;
+            font-size: 26px;
+            font-weight: 900;
+            color: var(--text-primary);
+            line-height: 1;
+        }
+        .sc-score .denom { font-size: 12px; font-weight: 400; color: var(--text-ghost); }
+        .sc-time {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8px;
+            color: var(--text-ghost);
+            margin-top: 4px;
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .side-card {
+            background: var(--bg-surface);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+            border: 1px solid var(--border-soft);
+        }
+        .side-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 0.25em;
+            color: var(--text-ghost);
+            text-transform: uppercase;
+            margin-bottom: 20px;
+        }
+        .gauge-group { display: flex; flex-direction: column; gap: 16px; }
+        .gauge-item { display: flex; flex-direction: column; gap: 6px; }
+        .gauge-head {
+            display: flex;
+            justify-content: space-between;
+            font-family: 'Crimson Pro', serif;
+            font-size: 14px;
+            color: var(--text-soft);
+        }
+        .gauge-track {
+            height: 5px;
+            background: var(--border-light);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .gauge-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            transition: width 0.8s cubic-bezier(0.34, 1.2, 0.64, 1);
+        }
+        .refresh-countdown {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+        .countdown-ring {
+            position: relative;
+            width: 80px;
+            height: 80px;
+        }
+        .countdown-ring svg { width: 80px; height: 80px; transform: rotate(-90deg); }
+        .ring-bg { fill: none; stroke: var(--border-light); stroke-width: 4; }
+        .ring-fg {
+            fill: none;
+            stroke: var(--accent-positive);
+            stroke-width: 4;
+            stroke-linecap: round;
+            stroke-dasharray: 226;
+            stroke-dashoffset: 0;
+            transition: stroke-dashoffset 1s linear;
+        }
+        .countdown-center {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Playfair Display', serif;
+            font-size: 24px;
+            font-weight: 900;
+            color: var(--accent-positive);
+        }
+        .countdown-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8px;
+            letter-spacing: 0.2em;
+            color: var(--text-ghost);
+        }
+        .last-updated {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            color: var(--text-ghost);
+            text-align: center;
+            margin-top: 8px;
+        }
+
+        .empty-state {
+            padding: 60px 24px;
+            text-align: center;
+            color: var(--text-ghost);
+            font-family: 'Crimson Pro', serif;
+            font-size: 15px;
+            font-style: italic;
+        }
+
+        footer {
+            padding: 24px 48px;
+            margin: 24px 12px 12px 12px;
+            background: var(--bg-side);
+            border-radius: var(--radius-lg);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        footer .fl { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-ghost); letter-spacing: 0.12em; }
+
+        .fade-up {
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+
+        @media (max-width: 900px) {
+            .top-band { margin: 0 8px; padding: 10px 20px; flex-wrap: wrap; }
+            header { margin: 8px 8px 0 8px; padding: 28px 24px; flex-direction: column; align-items: flex-start; }
+            .header-right { align-items: flex-start; width: 100%; }
+            .stats-row { grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 0 8px 16px 8px; }
+            .main-area { grid-template-columns: 1fr; margin: 0 8px; gap: 16px; }
+            .sidebar { display: none; }
+            footer { margin: 16px 8px 12px 8px; padding: 20px 24px; flex-direction: column; gap: 12px; }
+            .pipeline { margin: 12px 8px; padding: 16px 20px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="top-band">
+    <span class="top-band-label">Pipeline NLP · Amazon Reviews · Analyse de Sentiment</span>
+    <div style="display: flex; align-items: center; gap: 12px;">
+        <span class="top-band-right" id="top-time"></span>
+        <div class="accent-toggle">
+            <div class="accent-dot cool active"></div>
+            <div class="accent-dot warm"></div>
+        </div>
+    </div>
+</div>
+
+<header class="fade-up">
+    <div>
+        <a href="/" class="back-link">← SentimentLens</a>
+        <div class="page-title-row">
+            <div class="page-title">Flux <em>Temps Réel</em></div>
+            <span class="live-badge"><span class="live-dot"></span>LIVE</span>
+        </div>
+    </div>
+    <div class="header-right">
+        <div class="header-stack">Kafka · PySpark ML · MongoDB · Flask</div>
+        <nav>
+            <a href="/">Index</a>
+            <a href="/offline">Offline</a>
+            <a href="/online" class="active">Live</a>
+        </nav>
+    </div>
+</header>
+
+<div class="pipeline fade-up">
+    <div class="pipe-node"><div class="pipe-icon">📋</div><div class="pipe-label">CSV</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node"><div class="pipe-icon active">📨</div><div class="pipe-label">Kafka</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node"><div class="pipe-icon active">⚡</div><div class="pipe-label">Spark</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node"><div class="pipe-icon">🤖</div><div class="pipe-label">ML</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node"><div class="pipe-icon active">🍃</div><div class="pipe-label">MongoDB</div></div>
+    <div class="pipe-arrow"></div>
+    <div class="pipe-node"><div class="pipe-icon">🌐</div><div class="pipe-label">Dashboard</div></div>
+</div>
+
+<div class="stats-row fade-up">
+    <div class="stat-card">
+        <div class="sc-label">Streaming reçu</div>
+        <div class="sc-number" id="stat-stream">—</div>
+        <div class="sc-sub">via Kafka → Spark</div>
+    </div>
+    <div class="stat-card">
+        <div class="sc-label">Positifs détectés</div>
+        <div class="sc-number" style="color:var(--accent-positive)" id="stat-pos">—</div>
+        <div class="sc-sub">sentiment favorable</div>
+    </div>
+    <div class="stat-card">
+        <div class="sc-label">Neutres</div>
+        <div class="sc-number" style="color:var(--accent-neutral)" id="stat-neu">—</div>
+        <div class="sc-sub">sans polarité</div>
+    </div>
+    <div class="stat-card">
+        <div class="sc-label">Négatifs</div>
+        <div class="sc-number" style="color:var(--accent-negative)" id="stat-neg">—</div>
+        <div class="sc-sub">insatisfaction</div>
+    </div>
+</div>
+
+<div class="main-area">
+    <div class="feed fade-up">
+        <div class="feed-header">
+            <span class="feed-title">20 dernières prédictions — rafraîchissement auto</span>
+            <button class="refresh-btn" id="refresh-btn">
+                <span class="icon">↻</span> Rafraîchir
+            </button>
+        </div>
+        <div class="feed-list" id="feed-list">
+            <div class="empty-state">En attente des données streaming…</div>
+        </div>
+    </div>
+
+    <aside class="sidebar fade-up">
+        <div class="side-card">
+            <div class="side-label">Répartition live</div>
+            <div class="gauge-group">
+                <div class="gauge-item">
+                    <div class="gauge-head"><span>Positifs</span><span id="g-pos">—</span></div>
+                    <div class="gauge-track"><div class="gauge-fill" style="background:var(--accent-positive)" id="gf-pos"></div></div>
+                </div>
+                <div class="gauge-item">
+                    <div class="gauge-head"><span>Neutres</span><span id="g-neu">—</span></div>
+                    <div class="gauge-track"><div class="gauge-fill" style="background:var(--accent-neutral)" id="gf-neu"></div></div>
+                </div>
+                <div class="gauge-item">
+                    <div class="gauge-head"><span>Négatifs</span><span id="g-neg">—</span></div>
+                    <div class="gauge-track"><div class="gauge-fill" style="background:var(--accent-negative)" id="gf-neg"></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="side-card">
+            <div class="side-label">Prochain refresh</div>
+            <div class="refresh-countdown">
+                <div class="countdown-ring">
+                    <svg><circle class="ring-bg" cx="40" cy="40" r="36"/><circle class="ring-fg" cx="40" cy="40" r="36" id="ring-fg"/></svg>
+                    <div class="countdown-center" id="countdown">10</div>
+                </div>
+                <div class="countdown-label">SECONDES</div>
+                <div class="last-updated" id="last-updated">—</div>
+            </div>
+        </div>
+    </aside>
+</div>
+
+<footer>
+    <span class="fl">Kafka · PySpark ML · MongoDB · Flask</span>
+    <span class="fl" id="footer-time"></span>
+</footer>
+
+<script>
+    const CIRC = 2 * Math.PI * 36;
+    let countdown = 10;
+    let timerInterval;
+
+    function tick() {
+        const now = new Date();
+        document.getElementById('footer-time').textContent = now.toLocaleTimeString('fr-FR');
+        document.getElementById('top-time').textContent = now.toLocaleDateString('fr-FR', {day:'2-digit',month:'long',year:'numeric'});
+    }
+    tick();
+    setInterval(tick, 1000);
+
+    document.querySelector('.accent-dot.warm').onclick = () => {
+        document.body.classList.add('warm-accent');
+        document.querySelector('.accent-dot.warm').classList.add('active');
+        document.querySelector('.accent-dot.cool').classList.remove('active');
+    };
+    document.querySelector('.accent-dot.cool').onclick = () => {
+        document.body.classList.remove('warm-accent');
+        document.querySelector('.accent-dot.cool').classList.add('active');
+        document.querySelector('.accent-dot.warm').classList.remove('active');
+    };
+
+    function getSentimentFromReview(review) {
+        let pred = review.prediction;
+        if (pred !== undefined && pred !== null) {
+            pred = Number(pred);
+            if (pred === 2) return 'Positif';
+            if (pred === 0) return 'Négatif';
+            if (pred === 1) return 'Neutre';
+        }
+        let sentiment = review.sentiment;
+        if (sentiment === 'Positif' || sentiment === 'Négatif' || sentiment === 'Neutre') return sentiment;
+        return 'Neutre';
+    }
+
+    function updateGauges(pos, neu, neg) {
+        const total = pos + neu + neg || 1;
+        const pp = Math.round(pos/total*100);
+        const pn = Math.round(neu/total*100);
+        const pne = Math.round(neg/total*100);
+        document.getElementById('g-pos').textContent = pp + '%';
+        document.getElementById('g-neu').textContent = pn + '%';
+        document.getElementById('g-neg').textContent = pne + '%';
+        setTimeout(() => {
+            document.getElementById('gf-pos').style.width = pp + '%';
+            document.getElementById('gf-neu').style.width = pn + '%';
+            document.getElementById('gf-neg').style.width = pne + '%';
+        }, 100);
+    }
+
+    function loadData(manual = false) {
+        const btn = document.getElementById('refresh-btn');
+        btn.classList.add('spinning');
+
+        fetch('/api/stats').then(r => r.json()).catch(() => ({})).then(data => {
+            document.getElementById('stat-stream').textContent = (data.streaming || 0).toLocaleString();
+            document.getElementById('stat-pos').textContent = (data.positifs || 0).toLocaleString();
+            document.getElementById('stat-neu').textContent = (data.neutres || 0).toLocaleString();
+            document.getElementById('stat-neg').textContent = (data.negatifs || 0).toLocaleString();
+            updateGauges(data.positifs || 0, data.neutres || 0, data.negatifs || 0);
+        });
+
+        fetch('/api/live').then(r => r.json()).catch(() => []).then(data => {
+            btn.classList.remove('spinning');
+            document.getElementById('last-updated').textContent = 'Mis à jour : ' + new Date().toLocaleTimeString('fr-FR');
+
+            const container = document.getElementById('feed-list');
+            if (!data.length) {
+                container.innerHTML = '<div class="empty-state">Aucune prédiction reçue.<br>Vérifiez que le producer Kafka est actif.</div>';
+                return;
+            }
+
+            container.innerHTML = '';
+            data.forEach((review, i) => {
+                const sentiment = getSentimentFromReview(review);
+                const cls = sentiment === 'Positif' ? 'positif' : sentiment === 'Négatif' ? 'negatif' : 'neutre';
+                const score = review.score || '?';
+                const summary = review.summary || '';
+                const text = review.text || '';
+                const pid = review.product_id ? review.product_id.substring(0, 12) + '…' : '—';
+                const ts = review.timestamp ? new Date(review.timestamp).toLocaleTimeString('fr-FR') : '—';
+
+                const card = document.createElement('div');
+                card.className = `stream-card ${cls}`;
+                card.style.animationDelay = `${i * 0.03}s`;
+                card.innerHTML = `
+                    <div class="sc-content">
+                        <div class="sc-top">
+                            <span class="sc-chip ${cls}">${sentiment}</span>
+                            <span class="sc-pid">${pid}</span>
+                        </div>
+                        ${summary ? `<div class="sc-summary">${escapeHtml(summary.length > 100 ? summary.substring(0,100)+'…' : summary)}</div>` : ''}
+                        <div class="sc-text">${text ? escapeHtml(text.length > 200 ? text.substring(0,200)+'…' : text) : '<em>Pas de contenu</em>'}</div>
+                    </div>
+                    <div class="sc-meta">
+                        <div class="sc-score">${score}<span class="denom">/5</span></div>
+                        <div class="sc-time">${ts}</div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        });
+
+        if (!manual) {
+            countdown = 10;
+        }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/[&<>]/g, m => m === '&' ? '&amp;' : m === '<' ? '&lt;' : '&gt;');
+    }
+
+    function tickCountdown() {
+        countdown--;
+        if (countdown <= 0) {
+            countdown = 10;
+            loadData();
+        }
+        const el = document.getElementById('countdown');
+        const ring = document.getElementById('ring-fg');
+        if (el) el.textContent = countdown;
+        if (ring) {
+            ring.style.strokeDashoffset = CIRC * (1 - countdown / 10);
+        }
+    }
+
+    document.getElementById('refresh-btn').onclick = () => loadData(true);
+    loadData();
+    setInterval(tickCountdown, 1000);
+</script>
+</body>
+</html>

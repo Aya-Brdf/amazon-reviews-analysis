@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SentimentLens — Amazon Reviews</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,300;1,400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            /* Fonds — toujours clairs, ne changent jamais */
+            --bg-body: #f7f9fc;
+            --bg-surface: #ffffff;
+            --bg-side: #f0f4f8;
+            
+            /* Bordures — fixes */
+            --border-light: #d4dfe8;
+            --border-soft: #e4ecf2;
+            
+            /* Ombres — fixes */
+            --card-shadow: 0 2px 12px rgba(0,0,0,0.02);
+            --card-shadow-hover: 0 12px 28px rgba(0,0,0,0.06);
+            
+            /* MODE NORMAL (cool) — couleurs des textes & accents */
+            --text-primary: #1a2332;
+            --text-soft: #2d3f55;
+            --text-muted: #5a7080;
+            --text-ghost: #9ab0bf;
+            --accent-primary: #2a7f8a;
+            --accent-primary-light: #e0f2f5;
+            --accent-positive: #2e8b6e;
+            --accent-neutral: #7a6abf;
+            --accent-negative: #2a7f8a;
+            --accent-stream: #3d6fa8;
+            --gradient-mood: linear-gradient(90deg, #2e8b6e, #2a7f8a);
+        }
+
+        /* MODE WARM — change UNIQUEMENT les couleurs de texte et accents, PAS les fonds */
+        body.warm-accent {
+            --text-primary: #1e293b;
+            --text-soft: #334155;
+            --text-muted: #475569;
+            --text-ghost: #94a3b8;
+            --accent-primary: #c97e5a;
+            --accent-primary-light: #f9ede7;
+            --accent-positive: #b45309;
+            --accent-neutral: #8b5cf6;
+            --accent-negative: #b91c1c;
+            --accent-stream: #0d9488;
+            --gradient-mood: linear-gradient(90deg, #b45309, #c97e5a);
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            background: var(--bg-body);
+            color: var(--text-primary);
+            font-family: 'Crimson Pro', Georgia, serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+            transition: color 0.25s ease;
+        }
+
+        /* Texture papier */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        /* ── TOP BAND (reste toujours sombre, indépendant) ── */
+        .top-band {
+            background: var(--text-primary);
+            padding: 10px 60px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-radius: 0 0 var(--radius-md) var(--radius-md);
+            margin: 0 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.02);
+        }
+
+        body.warm-accent .top-band {
+            background: #c97e5a;
+        }
+
+        .top-band-label,
+        .top-band-right {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 300;
+            letter-spacing: 0.2em;
+            color: rgba(248,244,237,0.6);
+            text-transform: uppercase;
+        }
+
+        .accent-toggle {
+            display: flex;
+            gap: 8px;
+            margin-left: 20px;
+        }
+        .accent-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        .accent-dot.cool { background: #2a7f8a; }
+        .accent-dot.warm { background: #c97e5a; }
+        .accent-dot.active {
+            transform: scale(1.3);
+            border-color: white;
+            box-shadow: 0 0 6px currentColor;
+        }
+
+        /* ── HEADER ── */
+        header {
+            padding: 52px 60px 40px;
+            margin: 12px 12px 0 12px;
+            background: var(--bg-surface);
+            border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+            display: grid;
+            grid-template-columns: 1fr auto;
+            align-items: end;
+            gap: 40px;
+        }
+
+        .masthead-eyebrow {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 400;
+            letter-spacing: 0.3em;
+            color: var(--accent-primary);
+            text-transform: uppercase;
+            margin-bottom: 16px;
+        }
+
+        h1 {
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: clamp(52px, 7vw, 96px);
+            font-weight: 900;
+            line-height: 0.88;
+            letter-spacing: -0.03em;
+            color: var(--text-primary);
+        }
+
+        h1 em {
+            font-style: italic;
+            font-weight: 400;
+            color: var(--accent-primary);
+            transition: color 0.3s ease;
+        }
+
+        .header-stack {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            color: var(--text-ghost);
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            line-height: 2;
+        }
+
+        nav {
+            display: flex;
+            gap: 0;
+            background: var(--bg-surface);
+            border-radius: var(--radius-md);
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+        }
+
+        nav a {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 500;
+            letter-spacing: 0.15em;
+            color: var(--text-soft);
+            text-decoration: none;
+            padding: 9px 20px;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            background: var(--bg-surface);
+        }
+
+        nav a:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+        nav a:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+
+        nav a:hover {
+            background: var(--accent-primary);
+            color: white;
+        }
+
+        nav a.active {
+            background: var(--accent-primary);
+            color: white;
+        }
+
+        /* ── MODEL HERO ── */
+        .model-hero {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            margin: 0 12px;
+            background: var(--bg-surface);
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            box-shadow: var(--card-shadow);
+        }
+
+        .model-hero-main {
+            padding: 52px 60px;
+            position: relative;
+            overflow: hidden;
+            background: var(--bg-surface);
+        }
+
+        .model-hero-main::after {
+            content: attr(data-accuracy);
+            position: absolute;
+            right: -20px;
+            bottom: -40px;
+            font-family: 'Playfair Display', serif;
+            font-size: 240px;
+            font-weight: 900;
+            color: var(--accent-primary);
+            opacity: 0.05;
+            letter-spacing: -8px;
+            pointer-events: none;
+            line-height: 1;
+        }
+
+        .model-tag {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.25em;
+            color: var(--text-ghost);
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .model-name {
+            font-family: 'Playfair Display', serif;
+            font-size: 22px;
+            font-style: italic;
+            font-weight: 400;
+            color: var(--text-muted);
+            margin-bottom: 32px;
+        }
+
+        .accuracy-number {
+            font-family: 'Playfair Display', serif;
+            font-size: 100px;
+            font-weight: 900;
+            line-height: 1;
+            color: var(--accent-primary);
+            letter-spacing: -5px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .accuracy-unit {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 28px;
+            color: var(--text-ghost);
+        }
+
+        .metric-item {
+            padding: 14px 28px;
+            background: var(--bg-side);
+            border-radius: var(--radius-md);
+            transition: all 0.2s ease;
+        }
+
+        .metric-item:hover {
+            background: var(--accent-primary-light);
+            transform: translateY(-2px);
+        }
+
+        .mlabel {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 0.2em;
+            color: var(--text-ghost);
+            text-transform: uppercase;
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        .mvalue {
+            font-family: 'Playfair Display', serif;
+            font-size: 22px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .model-side {
+            padding: 40px;
+            background: var(--bg-side);
+            border-left: 1px solid var(--border-soft);
+        }
+
+        .comparison-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 0.25em;
+            color: var(--text-ghost);
+            text-transform: uppercase;
+            margin-bottom: 28px;
+        }
+
+        .model-row {
+            margin-bottom: 24px;
+        }
+
+        .model-row-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+
+        .model-row-name {
+            font-family: 'Crimson Pro', serif;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-soft);
+        }
+
+        .model-row-score {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .model-bar-track {
+            height: 6px;
+            background: var(--border-light);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .model-bar-fill {
+            height: 100%;
+            background: var(--accent-primary);
+            transition: width 1s cubic-bezier(0.34, 1.2, 0.64, 1);
+            width: 0%;
+            border-radius: 999px;
+        }
+
+        /* ── STATS STRIP ── */
+        .stats-strip {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 16px;
+            margin: 24px 12px;
+        }
+
+        .stat-cell {
+            padding: 28px 20px;
+            background: var(--bg-surface);
+            border-radius: var(--radius-lg);
+            transition: all 0.25s ease;
+            box-shadow: var(--card-shadow);
+            border: 1px solid var(--border-soft);
+        }
+
+        .stat-cell:hover {
+            transform: translateY(-4px);
+            box-shadow: var(--card-shadow-hover);
+            border-color: transparent;
+        }
+
+        .stat-icon {
+            width: 32px;
+            height: 32px;
+            margin-bottom: 16px;
+            color: var(--accent-primary);
+            opacity: 0.7;
+            transition: transform 0.2s ease, opacity 0.2s;
+        }
+
+        .stat-cell:hover .stat-icon {
+            transform: translateX(3px);
+            opacity: 1;
+        }
+
+        .slabel {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 0.22em;
+            text-transform: uppercase;
+            color: var(--text-ghost);
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        .snumber {
+            font-family: 'Playfair Display', serif;
+            font-size: 42px;
+            font-weight: 900;
+            line-height: 1;
+            letter-spacing: -2px;
+            font-variant-numeric: tabular-nums;
+            display: block;
+            margin-bottom: 6px;
+            transition: transform 0.2s ease;
+        }
+
+        .stat-cell:hover .snumber {
+            transform: scale(1.02);
+        }
+
+        .snumber.total  { color: var(--text-primary); }
+        .snumber.pos    { color: var(--accent-positive); }
+        .snumber.neu    { color: var(--accent-neutral); }
+        .snumber.neg    { color: var(--accent-negative); }
+        .snumber.stream { color: var(--accent-stream); }
+
+        .sdesc {
+            font-family: 'Crimson Pro', serif;
+            font-size: 12px;
+            color: var(--text-ghost);
+            font-style: italic;
+        }
+
+        .mood-bar {
+            height: 4px;
+            background: var(--border-light);
+            border-radius: 999px;
+            margin: 14px 0 10px;
+            overflow: hidden;
+        }
+        .mood-fill {
+            height: 100%;
+            background: var(--gradient-mood);
+            border-radius: 999px;
+            width: 0%;
+            transition: width 0.5s ease;
+        }
+        .sparkline {
+            margin-top: 12px;
+            height: 24px;
+        }
+        .sparkline svg {
+            width: 100%;
+            height: 24px;
+        }
+        .spark-path {
+            fill: none;
+            stroke: var(--accent-primary);
+            stroke-width: 1.5;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            opacity: 0.6;
+        }
+        .stat-cell:hover .spark-path {
+            opacity: 1;
+            stroke-width: 2;
+        }
+
+        /* ── NAVIGATION CARDS ── */
+        .nav-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin: 12px 12px 0 12px;
+        }
+
+        .nav-card {
+            display: block;
+            padding: 48px 44px;
+            text-decoration: none;
+            background: var(--bg-surface);
+            border-radius: var(--radius-xl);
+            position: relative;
+            overflow: hidden;
+            transition: all 0.35s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+            box-shadow: var(--card-shadow);
+            border: 1px solid var(--border-soft);
+        }
+
+        .nav-card:hover {
+            transform: translateY(-6px);
+            box-shadow: var(--card-shadow-hover);
+            border-color: transparent;
+        }
+
+        .nav-card::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: var(--accent-primary);
+            transform: scaleX(0);
+            transform-origin: left;
+            transition: transform 0.4s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+            border-radius: 4px 4px 0 0;
+        }
+
+        .nav-card:hover::after {
+            transform: scaleX(1);
+        }
+
+        .card-number {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.2em;
+            color: var(--text-ghost);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 24px;
+        }
+
+        .card-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: var(--accent-positive);
+            border-radius: 50%;
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.7); }
+        }
+
+        .card-title {
+            font-family: 'Playfair Display', serif;
+            font-size: 44px;
+            font-weight: 700;
+            line-height: 1.08;
+            letter-spacing: -0.02em;
+            margin-bottom: 20px;
+            color: var(--text-primary);
+        }
+
+        .card-title em {
+            font-style: italic;
+            font-weight: 400;
+            color: var(--accent-primary);
+        }
+
+        .card-desc {
+            font-family: 'Crimson Pro', serif;
+            font-size: 17px;
+            line-height: 1.65;
+            color: var(--text-muted);
+            max-width: 380px;
+            margin-bottom: 36px;
+        }
+
+        .card-arrow {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 26px;
+            color: var(--text-ghost);
+            transition: transform 0.25s ease, color 0.2s;
+            display: inline-block;
+        }
+
+        .nav-card:hover .card-arrow {
+            transform: translateX(10px);
+            color: var(--accent-primary);
+        }
+
+        /* ── FOOTER ── */
+        footer {
+            padding: 28px 60px;
+            margin: 24px 12px 12px 12px;
+            background: var(--bg-side);
+            border-radius: var(--radius-lg);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        footer .fl {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: var(--text-ghost);
+            letter-spacing: 0.12em;
+        }
+
+        /* Radius */
+        :root {
+            --radius-sm: 10px;
+            --radius-md: 18px;
+            --radius-lg: 28px;
+            --radius-xl: 40px;
+        }
+
+        /* animations */
+        .fade-up {
+            opacity: 0;
+            transform: translateY(24px);
+            animation: fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes fadeUp {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media (max-width: 1100px) {
+            .stats-strip { grid-template-columns: repeat(3, 1fr); }
+        }
+        @media (max-width: 900px) {
+            .top-band { margin: 0 8px; padding: 10px 20px; flex-wrap: wrap; gap: 8px; }
+            header { margin: 8px 8px 0 8px; padding: 32px 24px; grid-template-columns: 1fr; gap: 24px; }
+            .header-right { align-items: flex-start; text-align: left; }
+            .model-hero { margin: 0 8px; grid-template-columns: 1fr; }
+            .model-hero-main { padding: 32px 24px; }
+            .model-side { padding: 28px 24px; border-left: none; border-top: 1px solid var(--border-soft); }
+            .stats-strip { grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 20px 8px; }
+            .stat-cell { padding: 20px 16px; }
+            .nav-section { grid-template-columns: 1fr; gap: 16px; margin: 12px 8px 0 8px; }
+            .nav-card { padding: 36px 28px; }
+            .card-title { font-size: 36px; }
+            footer { margin: 20px 8px 12px 8px; padding: 24px 28px; flex-direction: column; gap: 12px; text-align: center; }
+        }
+        @media (max-width: 600px) {
+            .stats-strip { grid-template-columns: 1fr; }
+            .snumber { font-size: 36px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="top-band">
+    <span class="top-band-label">Pipeline NLP · Amazon Reviews · Analyse de Sentiment</span>
+    <div style="display: flex; align-items: center; gap: 12px;">
+        <span class="top-band-right" id="top-time"></span>
+        <div class="accent-toggle">
+            <div class="accent-dot cool active" data-accent="cool"></div>
+            <div class="accent-dot warm" data-accent="warm"></div>
+        </div>
+    </div>
+</div>
+
+<header class="fade-up" style="animation-delay:0.05s">
+    <div>
+        <div class="masthead-eyebrow">◊ analyse de sentiment ◊</div>
+        <h1>Sentiment<em>Lens</em></h1>
+    </div>
+    <div class="header-right">
+        <div class="header-stack">Kafka · PySpark ML · MongoDB · Flask</div>
+        <nav>
+            <a href="/" class="active">Index</a>
+            <a href="/offline">Offline</a>
+            <a href="/online">Live</a>
+        </nav>
+    </div>
+</header>
+
+<div class="model-hero fade-up" style="animation-delay:0.12s">
+    <div class="model-hero-main" id="model-hero-inner" data-accuracy="—">
+        <div class="model-tag">✧ meilleur modèle actif ✧</div>
+        <div class="model-name" id="model-name">Chargement…</div>
+        <div class="accuracy-block" style="display:flex; align-items:baseline; gap:8px; margin-bottom:36px;">
+            <div class="accuracy-number" id="accuracy-score">—</div>
+            <div class="accuracy-unit">%</div>
+        </div>
+        <div class="model-metrics-row" style="display:flex; gap:8px;">
+            <div class="metric-item"><span class="mlabel">F1 Score</span><span class="mvalue" id="f1">—</span></div>
+            <div class="metric-item"><span class="mlabel">Précision</span><span class="mvalue" id="precision">—</span></div>
+            <div class="metric-item"><span class="mlabel">Rappel</span><span class="mvalue" id="recall">—</span></div>
+        </div>
+    </div>
+    <div class="model-side">
+        <div class="comparison-title">⚡ Comparaison des modèles</div>
+        <div id="model-comparison-list"></div>
+    </div>
+</div>
+
+<div class="stats-strip fade-up" style="animation-delay:0.2s">
+    <div class="stat-cell"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18" stroke="currentColor" fill="none"/><path d="M7 16l4-4 4 4 6-6" stroke="currentColor" fill="none"/></svg></div><span class="slabel">Total analysé</span><span class="snumber total" id="total">—</span><span class="sdesc">reviews traitées</span></div>
+    <div class="stat-cell"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10" stroke="currentColor" fill="none"/><path d="M8 10h.01M16 10h.01" stroke="currentColor" fill="none"/><path d="M8 14c1.5 2 3 2 4 2s2.5 0 4-2" stroke="currentColor" fill="none"/></svg></div><span class="slabel">Positifs</span><span class="snumber pos" id="pos">—</span><span class="sdesc">sentiments favorables</span></div>
+    <div class="stat-cell"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10" stroke="currentColor" fill="none"/><path d="M8 12h8" stroke="currentColor" fill="none"/></svg></div><span class="slabel">Neutres</span><span class="snumber neu" id="neu">—</span><span class="sdesc">sans polarité forte</span></div>
+    <div class="stat-cell"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10" stroke="currentColor" fill="none"/><path d="M10 14h4" stroke="currentColor" fill="none"/><path d="M9 9l2 2M15 9l-2 2" stroke="currentColor" fill="none"/></svg></div><span class="slabel">Négatifs</span><span class="snumber neg" id="neg">—</span><span class="sdesc">insatisfaction détectée</span></div>
+    <div class="stat-cell"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 2L3 14h8l-2 8 10-12h-8l2-8z" stroke="currentColor" fill="none"/></svg></div><span class="slabel">Streaming live</span><span class="snumber stream" id="streaming">—</span><span class="sdesc">via Kafka → Spark</span></div>
+    <div class="stat-cell mood-cell"><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2v4M12 22v-4M4 12H2M22 12h-2" stroke="currentColor"/><circle cx="12" cy="12" r="4" stroke="currentColor" fill="none"/></svg></div><span class="slabel">Humeur générale</span><div class="mood-bar"><div class="mood-fill" id="moodFill" style="width:78%"></div></div><span class="sdesc" id="moodDesc">78% de critiques positives</span><div class="sparkline"><svg viewBox="0 0 200 24" preserveAspectRatio="none"><path class="spark-path" d="M0,18 L20,14 L40,16 L60,10 L80,12 L100,8 L120,6 L140,9 L160,4 L180,7 L200,5" /></svg></div></div>
+</div>
+
+<div class="nav-section fade-up" style="animation-delay:0.28s">
+    <a href="/offline" class="nav-card"><div class="card-number">01 / OFFLINE</div><div class="card-title">Analyse du<br><em>jeu de test</em></div><div class="card-desc">Distribution des sentiments sur les données de test. Visualisation de la performance du modèle, top produits et évolution temporelle.</div><div class="card-arrow">→</div></a>
+    <a href="/online" class="nav-card live-card"><div class="card-number"><span class="card-dot"></span>02 / LIVE</div><div class="card-title">Flux<br><em>temps réel</em></div><div class="card-desc">Prédictions en direct via le pipeline Kafka → Spark Streaming → MongoDB. Mise à jour automatique toutes les 10 secondes.</div><div class="card-arrow">→</div></a>
+</div>
+
+<footer><span class="fl">Kafka · PySpark ML · MongoDB · Flask</span><span class="fl" id="footer-time"></span></footer>
+
+<script>
+    // Horloge
+    function tick() {
+        const now = new Date();
+        const t = now.toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        document.getElementById('footer-time').textContent = t;
+        document.getElementById('top-time').textContent = now.toLocaleDateString('fr-FR', {day:'2-digit',month:'long',year:'numeric'});
+    }
+    tick();
+    setInterval(tick, 1000);
+
+    // Toggle mode — change UNIQUEMENT les couleurs de texte & accents, PAS les fonds
+    const warmDot = document.querySelector('.accent-dot.warm');
+    const coolDot = document.querySelector('.accent-dot.cool');
+    warmDot.addEventListener('click', () => {
+        document.body.classList.add('warm-accent');
+        warmDot.classList.add('active');
+        coolDot.classList.remove('active');
+    });
+    coolDot.addEventListener('click', () => {
+        document.body.classList.remove('warm-accent');
+        coolDot.classList.add('active');
+        warmDot.classList.remove('active');
+    });
+
+    function animateCount(el, target, duration = 1200) {
+        if (isNaN(target)) return;
+        const start = performance.now();
+        function update(now) {
+            const progress = Math.min((now - start) / duration, 1);
+            const ease = 1 - Math.pow(1 - progress, 3);
+            el.textContent = Math.round(target * ease).toLocaleString('fr-FR');
+            if (progress < 1) requestAnimationFrame(update);
+        }
+        requestAnimationFrame(update);
+    }
+
+    function updateMood(positivePercent) {
+        const moodFill = document.getElementById('moodFill');
+        const moodDesc = document.getElementById('moodDesc');
+        if (moodFill && moodDesc) {
+            moodFill.style.width = positivePercent + '%';
+            moodDesc.textContent = positivePercent + '% de critiques positives';
+        }
+    }
+
+    fetch('/api/stats').then(r => r.json()).then(data => {
+        animateCount(document.getElementById('total'), data.total || 0);
+        animateCount(document.getElementById('pos'), data.positifs || 0);
+        animateCount(document.getElementById('neu'), data.neutres || 0);
+        animateCount(document.getElementById('neg'), data.negatifs || 0);
+        animateCount(document.getElementById('streaming'), data.streaming || 0);
+        const total = (data.positifs || 0) + (data.negatifs || 0) + (data.neutres || 0);
+        if (total > 0) {
+            const posPercent = Math.round(((data.positifs || 0) / total) * 100);
+            updateMood(posPercent);
+        }
+    }).catch(() => {});
+
+    fetch('/api/best_model').then(r => r.json()).then(data => {
+        if (!data || !data.model) return;
+        document.getElementById('model-name').textContent = data.model.replace(/_/g, ' ');
+        const acc = data.test_accuracy ? (data.test_accuracy * 100) : null;
+        if (acc !== null) {
+            const el = document.getElementById('accuracy-score');
+            const heroEl = document.getElementById('model-hero-inner');
+            let start = performance.now();
+            function go(now) {
+                const p = Math.min((now - start) / 1400, 1);
+                const ease = 1 - Math.pow(1 - p, 4);
+                const v = (acc * ease).toFixed(1);
+                el.textContent = v;
+                heroEl.setAttribute('data-accuracy', Math.round(acc * ease) + '%');
+                if (p < 1) requestAnimationFrame(go);
+            }
+            requestAnimationFrame(go);
+        }
+        document.getElementById('f1').textContent = data.test_f1 ? (data.test_f1 * 100).toFixed(1) + '%' : '—';
+        document.getElementById('precision').textContent = data.test_precision ? (data.test_precision * 100).toFixed(1) + '%' : '—';
+        document.getElementById('recall').textContent = data.test_recall ? (data.test_recall * 100).toFixed(1) + '%' : '—';
+    }).catch(() => {});
+
+    fetch('/api/models').then(r => r.json()).then(models => {
+        if (!models.length) return;
+        const maxF1 = Math.max(...models.map(m => m.test_f1 || 0));
+        const container = document.getElementById('model-comparison-list');
+        container.innerHTML = '';
+        models.forEach(m => {
+            const isBest = m.test_f1 === maxF1;
+            const pct = maxF1 > 0 ? ((m.test_f1 / maxF1) * 100).toFixed(0) : 0;
+            const div = document.createElement('div');
+            div.className = 'model-row';
+            div.innerHTML = `
+                <div class="model-row-label">
+                    <span class="model-row-name">${m.model.replace(/_/g,' ')}</span>
+                    <span class="model-row-score">${m.test_f1 ? (m.test_f1*100).toFixed(1)+'%' : '—'}</span>
+                </div>
+                <div class="model-bar-track">
+                    <div class="model-bar-fill ${isBest ? 'best' : ''}" data-width="${pct}"></div>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+        setTimeout(() => {
+            document.querySelectorAll('.model-bar-fill').forEach(bar => {
+                bar.style.width = bar.dataset.width + '%';
+            });
+        }, 400);
+    }).catch(() => {});
+</script>
+</body>
+</html>
